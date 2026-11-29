@@ -27,12 +27,24 @@ const WRONG_INTERVALS = [1, 2, 3, 20, 40];
 // 期间答错则该词退出第二轮、转由错题节奏（WRONG_INTERVALS）继续推送。
 const SECOND_INTERVAL = 10;
 const SELFBANK_ID = '自建';
-// 自建词库每日占额 = 每日新学总数的 1/2（向下取整），其余名额由词库1 补足。
-// 例：总数 5 → 自建 2；总数 4 → 自建 2；总数 10 → 自建 5。
-// 基数是「每日新学总数」(settings.dailyNew)，不是当日剩余可学名额 —— 这样配额每日稳定，不会随学习进度漂移。
+// 自建词库每日占额：用户可在设置页自定义（settings.selfDaily），上限为「每日新学总数」(settings.dailyNew)。
+// 老存档未设置 selfDaily 时回退为总数的 1/2（向下取整），保持既有行为不变；一旦自定义即固定按该值（仍受总数上限约束）。
+// 例：总数 5、自定义 3 → 3；自定义 99 → 5（截断）；自定义 0 → 0；未自定义 → 2。
+// 基数是「每日新学总数」，不是当日剩余可学名额 —— 配额每日稳定，不随学习进度漂移。
 function selfQuota(dailyTotal) {
   const t = Math.max(0, +dailyTotal || 0);
-  return Math.floor(t / 2);
+  const s = (typeof settings !== 'undefined' && settings) ? settings : null;
+  const v = (s && s.selfDaily !== undefined && s.selfDaily !== null && s.selfDaily !== '') ? +s.selfDaily : NaN;
+  if (isFinite(v)) return Math.max(0, Math.min(t, Math.floor(v)));
+  return Math.floor(t / 2);   // 老存档兼容：未自定义时仍按 1/2
+}
+// 设置页输入框显示值：自定义过则显示自定义值（未截断，交由 selfQuota 按总数截断），否则显示当前 1/2 回退值
+function selfDailyShown(dailyTotal) {
+  const s = (typeof settings !== 'undefined' && settings) ? settings : null;
+  if (s && s.selfDaily !== undefined && s.selfDaily !== null && s.selfDaily !== '' && isFinite(+s.selfDaily)) {
+    return Math.max(0, Math.floor(+s.selfDaily));
+  }
+  return Math.floor(Math.max(0, +dailyTotal || 0) / 2);
 }
 const LEARN_PLAN_VER = 5;   // 选词/排序逻辑版本：变更（字母序兜底→strHash→同档按当日确定性乱序→自建每批上限 2 个→自建占每日总数 1/2）后，旧「粘性批次」失效并重生成当日批次
 const K = {
@@ -1396,7 +1408,8 @@ function reconcileLearnPlan(forceResize) {
   // 注意必须纳入自建词：否则「先生成了不含自建的粘性批次、之后才加自建词」时 sig 不变、批次永不重建，
   // 自建词既不优先、也不触发词库1 补足（表现为「自建单词不足时词库未自动补足」）。
   const selfSig = JSON.stringify((selfBank || []).map(w => w.word));
-  const sig = JSON.stringify({ total, banks: learnBanks(), self: selfSig });
+  // 自建配额（可能为自定义）纳入 sig：改配额立即重建批次，无需等学完。
+  const sig = JSON.stringify({ total, banks: learnBanks(), self: selfSig, quota: selfQuota(total) });
   const changed = forceResize || sig !== planTarget;
   const maxSize = Math.max(0, total - learnedTotal);
   // 内容级校验：仅比对 sig 会漏掉「sig 未变、但批次内容已过期」的情况
@@ -1814,7 +1827,7 @@ function topbar(title) {
 function openSettings() {
   openModal(`
     <h3>设置</h3>
-    <div class="sub-tip" style="margin:-6px 0 10px">选择 1–2 个词库：<b>词库1 ＝ 学习词库</b>（产生新词）；<b>词库2 ＝ 复习词库</b>（推送已背词做第二轮复习，单列计数、不计入新学习总数）。自建词库始终优先、占用新学习名额（<b>占每日新学总数的 1/2，向下取整</b>，即当前约 <b id="selfQuotaTip">${selfQuota(studyTotal())}</b> 个，其余由词库1 补足）</div>
+    <div class="sub-tip" style="margin:-6px 0 10px">选择 1–2 个词库：<b>词库1 ＝ 学习词库</b>（产生新词）；<b>词库2 ＝ 复习词库</b>（推送已背词做第二轮复习，单列计数、不计入新学习总数）。自建词库始终优先、占用新学习名额（当前每日 <b id="selfQuotaTip">${selfQuota(studyTotal())}</b> 个，其余由词库1 补足）</div>
     <div class="bank-pick" id="bankPick"></div>
     <div id="bankCounts" style="margin-top:14px"></div>
     <div class="cnt-row" style="margin-top:14px">
@@ -1823,7 +1836,13 @@ function openSettings() {
       <input type="number" min="0" max="100" step="1" value="${studyTotal()}" class="cnt-input" id="totalInput">
       <span class="cnt-label">个</span>
     </div>
-    <div class="sub-tip" style="margin-top:8px">新词分配顺序：自建词库优先占额（<b>每日新学总数的 1/2，向下取整</b>）→ 词库1 补足到该上限（词库2 不产生新词）。词库2 的复习推送数量单独设置、不计入该上限。</div>
+    <div class="cnt-row" style="margin-top:8px">
+      <span class="cnt-name">其中自建词库</span>
+      <span class="cnt-label">每日</span>
+      <input type="number" min="0" max="100" step="1" value="${selfDailyShown(studyTotal())}" class="cnt-input" id="selfInput">
+      <span class="cnt-label">个（0 = 不背自建）</span>
+    </div>
+    <div class="sub-tip" style="margin-top:8px">自建词库每日数量可自定义，<b>最多不超过新学习总词数</b>（当前上限 <b id="selfCapTip">${studyTotal()}</b>）：自建不足时由词库1 补足到总词数。新词顺序：自建优先 → 词库1 补足（词库2 不产生新词）。</div>
     <div class="set-fold">
       <div class="set-fold-head" id="acctHead">👤 账号 <span class="tag ${currentAccount ? 'green' : ''}">${currentAccount ? ('已登录：' + esc(currentAccount)) : '未登录'}</span><span class="chev">▸</span></div>
       <div class="set-fold-body" id="acctHost" style="display:none"></div>
@@ -1896,9 +1915,23 @@ function openSettings() {
   };
   renderBankPick();
   const totalInput = document.getElementById('totalInput');
+  const selfInput = document.getElementById('selfInput');
+  const capTip = document.getElementById('selfCapTip');
+  // 总数变化：自建占额上限随之收紧；已自定义值超过新上限时截断显示与实际值
   if (totalInput) totalInput.oninput = () => {
     settings.dailyNew = Math.max(0, Math.min(100, +totalInput.value || 0));
-    // 实时刷新「自建占额」提示（每日总数的 1/2，向下取整）
+    if (settings.selfDaily !== undefined && settings.selfDaily !== null && settings.selfDaily !== '') {
+      settings.selfDaily = Math.max(0, Math.min(settings.dailyNew, Math.floor(+settings.selfDaily || 0)));
+      if (selfInput) selfInput.value = String(settings.selfDaily);
+    }
+    const tip = document.getElementById('selfQuotaTip');
+    if (tip) tip.textContent = String(selfQuota(settings.dailyNew));
+    if (capTip) capTip.textContent = String(settings.dailyNew);
+    saveAll(); reconcileLearnPlan(true);
+  };
+  // 自建每日数量：用户自定义，上限为当日新学总词数
+  if (selfInput) selfInput.oninput = () => {
+    settings.selfDaily = Math.max(0, Math.min(settings.dailyNew, Math.floor(+selfInput.value || 0)));
     const tip = document.getElementById('selfQuotaTip');
     if (tip) tip.textContent = String(selfQuota(settings.dailyNew));
     saveAll(); reconcileLearnPlan(true);
@@ -2040,7 +2073,7 @@ function learn() {
       <h2>今日学习计划</h2>
       <div class="sb-line sb-total"><span class="sb-name">新学习总词数（上限）</span><span class="sb-txt">每日 ${totalPlanned} 个</span></div>
       ${banks.map((b,i) => { const st = bankStat(b.id); const role = i === 0 ? '词库1（学习）' : (i === 1 ? '词库2（复习）' : '词库'); return `<div class="sb-line sb-bank"><span class="sb-name">${role} · ${esc(b.id)}</span><span class="sb-bar"><i style="width:${st.pct}%"></i></span><span class="sb-txt">已背 ${st.learned}/${st.total}</span></div>`; }).join('')}
-      ${selfLeft ? `<div class="sub-tip" style="margin-top:6px">自建词库优先：还有 <b>${selfLeft}</b> 个未背（每日占新学总数的 1/2，即最多推 <b>${selfQuota(totalPlanned)}</b> 个，其余由词库1 补足）</div>` : ''}
+      ${selfLeft ? `<div class="sub-tip" style="margin-top:6px">自建词库优先：还有 <b>${selfLeft}</b> 个未背（每日最多推 <b>${selfQuota(totalPlanned)}</b> 个，可在设置中自定义、不超过总词数；不足由词库1 补足）</div>` : ''}
       ${sec2Html()}
       <div class="sub-tip" style="margin-top:6px">新词计划：自建优先 ＋ 词库1 补足共 <b>${totalPlanned}</b> 个（词库2 的复习推送单列，不计入）${due ? ' ｜ 待复习 ' + due + ' 词' : ''}</div>
       ${(selfPending || libPending) ? `<div class="sb-line sb-split"><span class="sb-name">今日待学（新建）</span><span class="sb-txt">自建 <b>${selfPending}</b> ＋ ${lib1 ? esc(lib1.id) : '词库1'} <b>${libPending}</b> ＝ <b>${selfPending + libPending}</b></span></div>` : ''}

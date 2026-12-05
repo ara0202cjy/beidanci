@@ -202,6 +202,8 @@ window.WB = {
   markLearned, bankStat, primarySourceBank, migrateSelfBankToOrigin, migrateV68BankKeys,
   healWrongAnchors, isFullyMastered,
   selfQuota,
+  lexWrongItemHtml, bindLexCards, applyLexMask,
+  get lexMaskMode() { return LEX_MASK_MODE; }, set lexMaskMode(v) { LEX_MASK_MODE = v; },
 };
 
 /* ---------- 账号：注册 / 登录 / 登出（每账号数据+同步端口完全隔离，互不干扰） ---------- */
@@ -2711,6 +2713,9 @@ function confirmCheck() {
 // ===== 第二轮复习后 · 错词例句对照（单词 / 词义 / 读音 / 例句朗读 / 点词高亮中文） =====
 // 每个错词卡片一套独立状态（多卡片并存，不能用全局单例 / 固定 id）
 let LEX_STATE = [];
+// wb-v75：第二轮错词卡片统一遮蔽模式 —— 'none' 不遮蔽 / 'en' 遮蔽英文 / 'zh' 遮蔽中文。
+// 帮助重新记忆：先遮住一门语言，看另一门回忆，点遮蔽块可临时揭开核对。
+let LEX_MASK_MODE = 'none';
 
 // 英文例句按词切分：单词可点，尾随标点 / 孤立符号单独成 token（不可点）
 function tokenizeEn(en) {
@@ -2804,9 +2809,9 @@ function lexExampleBlockHtml(r, idx) {
         <button type="button" class="speaker-btn lex-spk" aria-label="朗读例句">${icon('i-sound')}<span class="lex-spk-label">朗读</span></button>
       </div>
     </div>
-    <p class="lex-en" lang="en">${enHtml}</p>
+    <p class="lex-en mx-en" data-mask="en" lang="en" title="点击揭开/再遮住英文">${enHtml}</p>
     <div class="eg-div"></div>
-    <p class="lex-zh">${esc(ex.zh)}</p>
+    <p class="lex-zh mx-zh" data-mask="zh" title="点击揭开/再遮住中文">${esc(ex.zh)}</p>
     <div class="eg-foot"><span class="dot"></span><span class="lex-hint">点句中的英文单词，中文对应处会高亮</span></div>
   </div>`;
 }
@@ -2819,18 +2824,28 @@ function lexWrongItemHtml(r, idx) {
   const meaning = r.meaning || d.meaning || '';
   const wAttr = esc(r.word);
   return `<div class="wl-head">
-      <div class="wl-word">${esc(r.word)}</div>
+      <div class="wl-word mx-en" data-mask="en" title="点击揭开/再遮住英文">${esc(r.word)}</div>
       <button type="button" class="speaker-btn wl-spk" data-w="${wAttr}" aria-label="朗读单词">${icon('i-sound')}<span>朗读</span></button>
     </div>
-    <div class="learn-phon wl-phon">
+    <div class="learn-phon wl-phon mx-en" data-mask="en" title="点击揭开/再遮住英文">
       ${us ? `<span class="p" data-w="${wAttr}" data-lang="en-US">美音 ${esc(us)}</span>` : ''}
       ${uk ? `<span class="p" data-w="${wAttr}" data-lang="en-GB">英音 ${esc(uk)}</span>` : ''}
       ${(!us && !uk) ? `<span class="p" data-w="${wAttr}" data-lang="en-US">${icon('i-sound')} 朗读</span>` : ''}
     </div>
-    <div class="wl-mean">${renderMeaning(meaning)}</div>
+    <div class="wl-mean mx-zh" data-mask="zh" title="点击揭开/再遮住中文">${renderMeaning(meaning)}</div>
     ${lexExampleBlockHtml(r, idx)}`;
 }
-// 绑定某容器内所有错词卡片（例句点词高亮 / 速率 / 朗读 / 单词与音标发音）
+// wb-v75：按当前模式对页面内所有错词卡片的「英文块 / 中文块」施加遮蔽。
+// 统一作用于全部卡片；每次切换模式都重置临时揭开（.mx-peek），回到干净的重记忆状态。
+function applyLexMask() {
+  const mode = (typeof LEX_MASK_MODE !== 'undefined') ? LEX_MASK_MODE : 'none';
+  document.querySelectorAll('.wl-item [data-mask]').forEach(el => {
+    const lang = el.getAttribute('data-mask');
+    el.classList.toggle('mx-hide', mode !== 'none' && lang === mode);
+    el.classList.remove('mx-peek');
+  });
+}
+// 绑定某容器内所有错词卡片（例句点词高亮 / 速率 / 朗读 / 单词与音标发音 / 遮蔽揭开）
 function bindLexCards(root) {
   if (!root) return;
   root.querySelectorAll('.wl-eg').forEach(card => {
@@ -2853,7 +2868,9 @@ function bindLexCards(root) {
       if (foot) foot.classList.remove('warn');
     };
     en.querySelectorAll('.ltok').forEach(btn => {
-      btn.onclick = () => {
+      btn.onclick = (ev) => {
+        ev.stopPropagation();                             // 不触发外层「点击揭开整块」
+        if (en.classList.contains('mx-hide')) en.classList.add('mx-peek');   // 遮蔽态下先揭开英文再核对
         const i = +btn.dataset.i;
         if (st.active === i) { clearSel(); return; }     // 再点同一词 → 取消
         clearSel();
@@ -2888,11 +2905,22 @@ function bindLexCards(root) {
       }, 6000);
     };
   });
+  // wb-v75：遮蔽块点击 → 临时揭开核对，再点复原（不影响朗读/音标按钮）
+  root.querySelectorAll('[data-mask]').forEach(el => {
+    el.onclick = () => {
+      if (el.classList.contains('mx-hide')) el.classList.toggle('mx-peek');
+    };
+  });
   root.querySelectorAll('.wl-spk').forEach(b => {
-    b.onclick = () => speak(b.dataset.w, 'en-US');
+    b.onclick = (ev) => { if (ev) ev.stopPropagation(); speak(b.dataset.w, 'en-US'); };
   });
   root.querySelectorAll('.wl-phon .p').forEach(p => {
-    p.onclick = () => speak(p.dataset.w, p.dataset.lang || 'en-US');
+    p.onclick = (ev) => {
+      if (ev) ev.stopPropagation();
+      const block = p.closest('[data-mask]');
+      if (block && block.classList.contains('mx-hide')) block.classList.add('mx-peek');
+      speak(p.dataset.w, p.dataset.lang || 'en-US');
+    };
   });
 }
 function renderSummary() {
@@ -2909,8 +2937,17 @@ function renderSummary() {
     html += `<div class="empty">🎉 本轮全部正确！本次 ${st.pool.length} 词已掌握</div>`;
   } else {
     html += `<h2>本次结果（${st.pool.length - wrong.length}/${st.pool.length} 正确）</h2>
-      <div class="sub-tip">错词已加入错题本</div>
-      <div class="list" id="doneList" style="margin-top:10px"></div>`;
+      <div class="sub-tip">错词已加入错题本</div>`;
+    // wb-v75：第二轮（情境轮）错词提供统一遮蔽开关，帮助重新记忆
+    if (st.pool && st.pool[0] && st.pool[0].type === 'sentence') {
+      html += `<div class="mask-switch" id="lexMaskSwitch">
+        <span class="ms-label">重新记忆 · 遮蔽：</span>
+        <button type="button" data-maskmode="none" class="${LEX_MASK_MODE === 'none' ? 'on' : ''}">不遮蔽</button>
+        <button type="button" data-maskmode="en" class="${LEX_MASK_MODE === 'en' ? 'on' : ''}">遮蔽英文</button>
+        <button type="button" data-maskmode="zh" class="${LEX_MASK_MODE === 'zh' ? 'on' : ''}">遮蔽中文</button>
+      </div>`;
+    }
+    html += `<div class="list" id="doneList" style="margin-top:10px"></div>`;
   }
   // 双轮打卡进度（单词复习 + 情境填词 各完成一轮才记当日复习完成）
   html += `<div class="sub-tip" style="margin-top:12px">打卡进度：单词复习 ${doneRecall ? '✅' : '⬜'} ｜ 情境填词 ${doneSentence ? '✅' : '⬜'}</div>`;
@@ -2941,7 +2978,19 @@ function renderSummary() {
       }
       list.appendChild(it);
     });
-    if (isSecond) bindLexCards(list);
+    if (isSecond) {
+      bindLexCards(list);
+      // wb-v75：统一遮蔽开关作用于全部错词卡片
+      const sw = $('#lexMaskSwitch');
+      if (sw) sw.querySelectorAll('button[data-maskmode]').forEach(b => {
+        b.onclick = () => {
+          LEX_MASK_MODE = b.dataset.maskmode;
+          sw.querySelectorAll('button[data-maskmode]').forEach(x => x.classList.toggle('on', x === b));
+          applyLexMask();
+        };
+      });
+      applyLexMask();
+    }
   }
   if ($('#nextRound')) $('#nextRound').onclick = () => {
     // ⚠️ 第 2 轮必须严格用「当天全量复习词」（history[d].review，必要 firstRound 兜底）重建，

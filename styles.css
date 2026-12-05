@@ -162,6 +162,20 @@ body {
 .wl-mean .pos { font-size: 14px; }
 .wl-noeg { margin-top: 10px; font-size: 12px; color: var(--sub); }
 
+/* wb-v75：第二轮错词「统一遮蔽」开关 + 遮蔽块 */
+.mask-switch { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:12px; padding:10px 12px; background:var(--brand-soft); border-radius:10px; }
+.mask-switch .ms-label { font-size:12.5px; color:var(--sub); margin-right:2px; }
+.mask-switch button { font:inherit; font-size:12.5px; padding:5px 12px; border:1px solid transparent; border-radius:999px; background:#fff; color:var(--sub); cursor:pointer; transition:.15s; }
+.mask-switch button.on { background:var(--brand); color:#fff; font-weight:600; box-shadow:0 1px 4px rgba(90,82,76,.18); }
+.mask-switch button:not(.on):hover { border-color:var(--brand); color:var(--brand); }
+/* 被遮蔽：文字模糊不可读 + 底色提示；点击（.mx-peek）临时揭开 */
+[data-mask] { transition:filter .18s, background .18s; }
+[data-mask].mx-hide { filter:blur(5px); opacity:.55; cursor:pointer; background:rgba(205,190,172,.28); border-radius:6px; user-select:none; }
+[data-mask].mx-hide:hover { opacity:.8; }
+[data-mask].mx-hide.mx-peek { filter:none; opacity:1; background:transparent; cursor:pointer; }
+/* 遮蔽英文时避免点词高亮的鼠标手型误导 */
+.lex-en.mx-hide .ltok { cursor:default; }
+
 .eg.lex { background:#FFFDFA; border:1px solid #E6DFD4; }
 .eg.lex .eg-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
 .eg.lex .eg-label { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--sub); letter-spacing:.5px; }

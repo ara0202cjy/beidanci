@@ -20,7 +20,9 @@ const BANKS = [
   { id: '托福', file: 'levels/托福.json', color: '#9A8FB0' },
   { id: '短语动词', file: 'phrasal.json', color: '#B07CC6' },
 ];
-const INTERVALS = [1, 2, 3, 5, 7, 15, 30];
+// wb-v76：所有学过的词在首学后第 90、180 天再各复习一次（长期记忆巩固）。
+// 追加在末尾而非中间，保证既有 D1~D30 顺序不变；已走完 D30 的老词会在 D90/D180 重新进入复习池（补课）。
+const INTERVALS = [1, 2, 3, 5, 7, 15, 30, 90, 180];
 // 错词复习节奏：在错误的第 1、2、3、20、40 天再次推送（独立于新词 INTERVALS）
 const WRONG_INTERVALS = [1, 2, 3, 20, 40];
 // 第二轮复习（词库2＝复习词库）：已背过的词再做一遍，只有两轮 —— 推送当日、推送日 + 10 天；
@@ -2350,7 +2352,7 @@ function review() {
       ${needKind ? `<div class="sub-tip" style="margin-top:2px;color:var(--brand)">${recallLocked
         ? `第 1 轮 ✓ 已完成 ｜ 本轮为 <b>第 2 轮：情境填词</b>，完成后今日复习结束`
         : `本轮为 <b>第 1 轮：${needLabel}</b>（二选一）→ 完成后进入第 2 轮「情境填词」，两轮均完成才算复习结束`}${resuming ? '（继续上次未完成的复习）' : ''}</div>` : ''}
-      <div class="sub-tip" id="rvDesc">复习节奏（双锚点）：<b>学习日</b>锚点固定按第 1、2、3、5、7、15、30 天推送；<b>错题日</b>锚点（最近一次答错日）按第 1、2、3、20、40 天推送，并<b>叠加</b>在正常学习顺序之上。每次新答错会重置错题锚点、错题节奏从头重数；学习顺序不受影响。<br><b>第二轮（词库2 ＝ 复习词库）</b>：${sec2Desc()}<br><b style="color:var(--brand)">复习＝两轮：先「单词复习 或 听中文听写」，后「情境填词」；两轮都完成才算复习结束。</b></div>
+      <div class="sub-tip" id="rvDesc">复习节奏（双锚点）：<b>学习日</b>锚点固定按第 1、2、3、5、7、15、30、90、180 天推送（D90/D180 为长期记忆巩固）；<b>错题日</b>锚点（最近一次答错日）按第 1、2、3、20、40 天推送，并<b>叠加</b>在正常学习顺序之上。每次新答错会重置错题锚点、错题节奏从头重数；学习顺序不受影响。<br><b>第二轮（词库2 ＝ 复习词库）</b>：${sec2Desc()}<br><b style="color:var(--brand)">复习＝两轮：先「单词复习 或 听中文听写」，后「情境填词」；两轮都完成才算复习结束。</b></div>
       ${resuming ? `<div class="sub-tip" style="margin-bottom:8px">检测到上次未完成的复习（第 ${reviewState.idx + 1}/${reviewState.pool.length} 个），可继续或重新开始。</div>` : ''}
       <div><button class="btn primary" id="startReview" ${pool.length || resuming ? '' : 'disabled'}>${resuming ? '▶ 继续复习（剩 ' + (reviewState.pool.length - reviewState.idx) + '）' : '▶ 开始复习' + (pool.length ? '（' + pool.length + '）' : '')}</button></div>
       ${resuming ? '<div style="margin-top:8px"><button class="btn ghost sm" id="restartReview">↺ 重新开始今日复习</button></div>' : ''}

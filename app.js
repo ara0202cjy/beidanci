@@ -1798,6 +1798,9 @@ let CUR = 'learn';
 let dictQ = '';   // 查词搜索词（跨整页重渲染保留，避免云同步刷新把搜索框清空）
 // 错题本排序/筛选状态（模块级，跨整页重渲染保留）
 let wbSortBy = 'last', wbSortDesc = true, wbFilterDim = 'all', wbFilterVal = 'all';
+// wb-v77：错词库默认折叠，仅展示最新 30 个；展开状态跨整页重渲染保留
+const WB_FOLD_LIMIT = 30;
+let wbExpanded = false;
 const PAGES = { learn, review, wrong, banks, dict };
 function goto(page) {
   CUR = page;
@@ -3120,6 +3123,7 @@ function wrong() {
         <button class="btn ghost sm" id="wbExp" disabled>📊 导出 Excel (0)</button>
       </div>
       <div class="list" id="wrongList"></div>
+      <button type="button" class="btn ghost sm wb-fold" id="wbFold" style="display:none"></button>
       ${Object.keys(wrongBook).length ? '' : '<div class="empty">还没有错题，复习答错会自动入库</div>'}
     </div>`;
   // 排序/筛选状态放在模块级：整页重渲染（云同步刷新、词库加载完成等）后仍保留用户选择，
@@ -3128,6 +3132,7 @@ function wrong() {
   //    对未声明变量赋值会抛 ReferenceError → wrong() 中途崩溃 → 事件处理器不绑定 → 整页点选无反应。
   let sortBy = wbSortBy, sortDesc = wbSortDesc, filterDim = wbFilterDim, filterVal = wbFilterVal;
   const list = $('#wrongList');
+  const foldBtn = $('#wbFold');
   const FILTER_OPTS = {
     all: [['all', '全部']],
     count: [['all', '全部'], ['1', '1次'], ['2', '2次'], ['3', '3次'], ['4', '4次以上']],
@@ -3179,9 +3184,17 @@ function wrong() {
       else r = String(a.lastWrong || '').localeCompare(String(b.lastWrong || ''));
       return sortDesc ? -r : r;
     });
-    if (!arr.length) { list.innerHTML = '<div class="empty">没有符合筛选条件的错题</div>'; updateBar(); return; }
+    if (!arr.length) { list.innerHTML = '<div class="empty">没有符合筛选条件的错题</div>'; if (foldBtn) foldBtn.style.display = 'none'; updateBar(); return; }
+    // wb-v77：默认折叠，只渲染最新 30 个（默认排序=最后错误时间降序）；展开后显示全部
+    const visible = wbExpanded ? arr : arr.slice(0, WB_FOLD_LIMIT);
+    if (foldBtn) {
+      foldBtn.style.display = arr.length > WB_FOLD_LIMIT ? '' : 'none';
+      foldBtn.textContent = wbExpanded
+        ? '收起（仅看最新 ' + WB_FOLD_LIMIT + ' 个）'
+        : '展开全部 ' + arr.length + ' 个错词（当前仅显示最新 ' + WB_FOLD_LIMIT + ' 个）';
+    }
     list.innerHTML = '';
-    arr.forEach(w => {
+    visible.forEach(w => {
       const lc = w.word.toLowerCase();
       const d = DICT[lc] || {};
       const us = w.phonetic_us || d.us || '';
@@ -3209,6 +3222,7 @@ function wrong() {
     });
     updateBar();
   };
+  if (foldBtn) foldBtn.onclick = () => { wbExpanded = !wbExpanded; render(); };
   document.querySelectorAll('#wbSort div').forEach(d => d.onclick = () => { sortBy = d.dataset.s; wbSortBy = sortBy; render(); });
   $('#wbDir').onclick = () => { sortDesc = !sortDesc; wbSortDesc = sortDesc; render(); };
   document.querySelectorAll('#wbFilterDim div').forEach(d => d.onclick = () => {

@@ -408,6 +408,8 @@ input[type=range] { accent-color: var(--brand); }
 .wb-item > .wb-check { flex: 0 0 auto; display: flex; align-items: center; }
 .wb-item > .wb-check input { margin: 0; accent-color: var(--brand); cursor: pointer; }
 .wb-item > .wb-head { flex: 1 1 auto; min-width: 0; }
+/* 错词库折叠：展开全部 / 收起按钮 */
+.wb-fold { width: 100%; margin-top: 8px; color: var(--brand); border: 1px dashed var(--line); }
 /* 情境填词：变形词提醒 */
 .sub-tip.pp-warn { color: #b16067; font-weight: 600; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }

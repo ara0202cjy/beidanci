@@ -3200,7 +3200,7 @@ function wrong() {
     const hint = $('#wbStarHint');
     if (hint) {
       const starN = Object.values(wrongBook).filter(w => w && w.starred).length;
-      hint.innerHTML = '★ 标星 = 重点背诵词汇，始终置顶显示' + (starN ? '（当前 <b>' + starN + '</b> 个重点）' : '（点击词条左侧 ☆ 标星）');
+      hint.innerHTML = '☆ 点击词条左侧星标可标星，标星词置顶显示' + (starN ? '（当前 <b>' + starN + '</b> 个已标星）' : '');
     }
     list.innerHTML = '';
     visible.forEach(w => {
@@ -3214,9 +3214,9 @@ function wrong() {
       it.innerHTML = `
         <label class="wb-check" onclick="event.stopPropagation()"><input type="checkbox" data-key="${esc(w.key)}"></label>
         <div class="wb-head">
-          <button type="button" class="wb-star${starred ? ' on' : ''}" data-star="${esc(w.key)}" aria-pressed="${starred ? 'true' : 'false'}" title="${starred ? '取消标星' : '标星（重点背诵，置顶显示）'}">${starred ? '★' : '☆'}</button>
+          <button type="button" class="wb-star${starred ? ' on' : ''}" data-star="${esc(w.key)}" aria-pressed="${starred ? 'true' : 'false'}" title="${starred ? '取消标星' : '标星（置顶显示）'}">${starred ? '★' : '☆'}</button>
           <div class="w clickable">${esc(w.word)} <span class="chev">▸</span></div>
-          <div class="meta">${starred ? '<span class="wb-key-tag">重点</span>' : ''}最后错：${esc(w.lastWrong || '-')} ｜ 错 ${w.wrongCount || 0} 次</div>
+          <div class="meta">最后错：${esc(w.lastWrong || '-')} ｜ 错 ${w.wrongCount || 0} 次</div>
         </div>
         <div class="wb-detail" style="display:none">
           ${detailInner({ word: w.word, bank: w.bank, phonetic_us: us, phonetic_uk: uk, meaning: meaning })}
@@ -3236,7 +3236,7 @@ function wrong() {
         cur.starredAt = Date.now();               // 跨设备按 starredAt 较晚者收敛标星状态
         saveAll();                                // 存档 + 触发云同步
         render();
-        toast(cur.starred ? '★ 已标星（重点背诵，置顶）：' + cur.word : '已取消标星：' + cur.word);
+        toast(cur.starred ? '★ 已标星（置顶）：' + cur.word : '已取消标星：' + cur.word);
       };
       it.querySelector('.wb-check input').onchange = updateBar;
       list.appendChild(it);

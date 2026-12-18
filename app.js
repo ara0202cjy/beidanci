@@ -3117,6 +3117,7 @@ function wrong() {
         </div>
         <div class="seg sm" id="wbFilterVal"></div>
       </div>
+      <div class="sub-tip wb-hint" id="wbStarHint"></div>
       <div class="wb-bar" style="margin:10px 0">
         <label class="wb-selall"><input type="checkbox" id="wbAll"> 全选</label>
         <button class="btn ghost sm" id="wbDel" disabled>批量删除 (0)</button>
@@ -3177,7 +3178,10 @@ function wrong() {
     const allCb = $('#wbAll'); if (allCb) allCb.checked = false;
     updateSortUI();
     const arr = Object.values(wrongBook).filter(passFilter);
+    // wb-v78：标星 = 重点背诵词汇，始终置顶（不受排序维度与升降序影响；标星组内仍按当前排序）
     arr.sort((a, b) => {
+      const sa = a.starred ? 1 : 0, sb = b.starred ? 1 : 0;
+      if (sa !== sb) return sb - sa;
       let r = 0;
       if (sortBy === 'count') r = (a.wrongCount || 0) - (b.wrongCount || 0);
       else if (sortBy === 'added') r = String(a.added || '').localeCompare(String(b.added || ''));
@@ -3185,13 +3189,18 @@ function wrong() {
       return sortDesc ? -r : r;
     });
     if (!arr.length) { list.innerHTML = '<div class="empty">没有符合筛选条件的错题</div>'; if (foldBtn) foldBtn.style.display = 'none'; updateBar(); return; }
-    // wb-v77：默认折叠，只渲染最新 30 个（默认排序=最后错误时间降序）；展开后显示全部
+    // wb-v77：默认折叠，只渲染前 30 个（默认排序=最后错误时间降序，标星置顶）；展开后显示全部
     const visible = wbExpanded ? arr : arr.slice(0, WB_FOLD_LIMIT);
     if (foldBtn) {
       foldBtn.style.display = arr.length > WB_FOLD_LIMIT ? '' : 'none';
       foldBtn.textContent = wbExpanded
-        ? '收起（仅看最新 ' + WB_FOLD_LIMIT + ' 个）'
-        : '展开全部 ' + arr.length + ' 个错词（当前仅显示最新 ' + WB_FOLD_LIMIT + ' 个）';
+        ? '收起（仅看前 ' + WB_FOLD_LIMIT + ' 个）'
+        : '展开全部 ' + arr.length + ' 个错词（当前仅显示前 ' + WB_FOLD_LIMIT + ' 个）';
+    }
+    const hint = $('#wbStarHint');
+    if (hint) {
+      const starN = Object.values(wrongBook).filter(w => w && w.starred).length;
+      hint.innerHTML = '★ 标星 = 重点背诵词汇，始终置顶显示' + (starN ? '（当前 <b>' + starN + '</b> 个重点）' : '（点击词条左侧 ☆ 标星）');
     }
     list.innerHTML = '';
     visible.forEach(w => {
@@ -3200,12 +3209,14 @@ function wrong() {
       const us = w.phonetic_us || d.us || '';
       const uk = w.phonetic_uk || d.uk || '';
       const meaning = w.meaning || d.meaning || '';
-      const it = document.createElement('div'); it.className = 'wb-item';
+      const starred = !!w.starred;
+      const it = document.createElement('div'); it.className = 'wb-item' + (starred ? ' starred' : '');
       it.innerHTML = `
         <label class="wb-check" onclick="event.stopPropagation()"><input type="checkbox" data-key="${esc(w.key)}"></label>
         <div class="wb-head">
+          <button type="button" class="wb-star${starred ? ' on' : ''}" data-star="${esc(w.key)}" aria-pressed="${starred ? 'true' : 'false'}" title="${starred ? '取消标星' : '标星（重点背诵，置顶显示）'}">${starred ? '★' : '☆'}</button>
           <div class="w clickable">${esc(w.word)} <span class="chev">▸</span></div>
-          <div class="meta">最后错：${esc(w.lastWrong || '-')} ｜ 错 ${w.wrongCount || 0} 次</div>
+          <div class="meta">${starred ? '<span class="wb-key-tag">重点</span>' : ''}最后错：${esc(w.lastWrong || '-')} ｜ 错 ${w.wrongCount || 0} 次</div>
         </div>
         <div class="wb-detail" style="display:none">
           ${detailInner({ word: w.word, bank: w.bank, phonetic_us: us, phonetic_uk: uk, meaning: meaning })}
@@ -3216,6 +3227,16 @@ function wrong() {
         const open = dv.style.display === 'none';
         dv.style.display = open ? '' : 'none';
         it.querySelector('.chev').textContent = open ? '▾' : '▸';
+      };
+      it.querySelector('.wb-star').onclick = (e) => {
+        e.stopPropagation();                      // 不触发展开详情
+        const cur = wrongBook[w.key];
+        if (!cur) return;
+        cur.starred = !cur.starred;
+        cur.starredAt = Date.now();               // 跨设备按 starredAt 较晚者收敛标星状态
+        saveAll();                                // 存档 + 触发云同步
+        render();
+        toast(cur.starred ? '★ 已标星（重点背诵，置顶）：' + cur.word : '已取消标星：' + cur.word);
       };
       it.querySelector('.wb-check input').onchange = updateBar;
       list.appendChild(it);

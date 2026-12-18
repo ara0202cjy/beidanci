@@ -177,6 +177,18 @@ const Sync = (function () {
       out.wrongBook[k] = Object.assign({}, x, y);
       out.wrongBook[k].wrongCount = Math.max(x.wrongCount || 0, y.wrongCount || 0);
       out.wrongBook[k].lastWrong = [x.lastWrong || '', y.lastWrong || ''].sort().pop();
+      // 标星（wb-v78）：字段级合并，按 starredAt 较晚的一次操作收敛（支持取消标星）；
+      // 不能靠 Object.assign 的「后者覆盖」——否则一台设备取消标星会把另一端刚点亮的星抹掉。
+      // 注意：取消标星也必须保留 starredAt（记录"最后一次标星操作"的时间），否则会被另一端的旧标星复活。
+      const xs = x.starredAt || 0, ys = y.starredAt || 0;
+      const m = out.wrongBook[k];
+      if (xs || ys) {
+        m.starred = ys >= xs ? !!y.starred : !!x.starred;
+        m.starredAt = Math.max(xs, ys);
+      } else {
+        m.starred = !!(x.starred || y.starred);   // 无时间戳的旧/手工数据按 OR 保留
+        delete m.starredAt;
+      }
     });
     // selfBank（并集 - 墓碑）
     const tomb = [...new Set([...(a.selfTomb || []), ...(b.selfTomb || [])])].map(w => w.toLowerCase());

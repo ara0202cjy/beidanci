@@ -407,9 +407,16 @@ input[type=range] { accent-color: var(--brand); }
 .wb-item { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; }
 .wb-item > .wb-check { flex: 0 0 auto; display: flex; align-items: center; }
 .wb-item > .wb-check input { margin: 0; accent-color: var(--brand); cursor: pointer; }
-.wb-item > .wb-head { flex: 1 1 auto; min-width: 0; }
+.wb-item > .wb-head { flex: 1 1 0; min-width: 0; }   /* basis 0：星标按钮占位后仍与勾选框同行，不挤到下一行 */
 /* 错词库折叠：展开全部 / 收起按钮 */
 .wb-fold { width: 100%; margin-top: 8px; color: var(--brand); border: 1px dashed var(--line); }
+/* 错词库标星（wb-v78）：标星 = 重点背诵词汇，始终置顶 */
+.wb-hint { margin: 0 0 8px; font-size: 12px; color: var(--sub); }
+.wb-hint b { color: #B0824E; }
+.wb-item .wb-star { flex: none; border: none; background: none; padding: 0 1px; margin-right: 1px; font-size: 18px; line-height: 1; color: var(--sub); cursor: pointer; }
+.wb-item .wb-star.on { color: #C9A227; }
+.wb-item.starred { border-color: #DCC8AC; background: #FBF7EF; }
+.wb-key-tag { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 8px; background: var(--amber); color: #fff; margin-right: 4px; vertical-align: 1px; }
 /* 情境填词：变形词提醒 */
 .sub-tip.pp-warn { color: #b16067; font-weight: 600; }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
